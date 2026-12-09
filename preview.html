@@ -447,9 +447,12 @@
       <div class="sheet-title">📥 레시피 가져오기</div>
       <button class="closebtn" id="importClose" aria-label="닫기">×</button>
     </div>
-    <p class="hint" style="margin-top:-6px;">정리해 받은 레시피 데이터(JSON)를 붙여넣으세요. 같은 이름의 레시피는 건너뛰어요.</p>
-    <textarea class="field" id="importText" rows="10" placeholder='[{"name":"소고기 애호박 덮밥","kind":"meal","protein":"beef","ingredients":["다진 소고기 60g"],"steps":"1. ..."}]'></textarea>
-    <button class="done" id="importApply">가져오기</button>
+    <p class="hint" style="margin-top:-6px;">레시피 파일(.json)이나 <b>어린이급식관리지원센터 1~2세 레시피 엑셀(.xlsx)</b>을 골라주세요. 여러 개를 한 번에 골라도 돼요. 같은 이름의 레시피는 건너뛰어요.</p>
+    <label class="addbtn kid" style="width:100%;margin:6px 0 4px;cursor:pointer;">📂 파일 선택 (.json · .xlsx)<input type="file" id="importFile" accept=".json,.xlsx,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden /></label>
+    <div id="importStatus" class="hint" style="margin:6px 0 12px;"></div>
+    <p class="hint" style="margin:0 0 6px;">또는 JSON을 직접 붙여넣기:</p>
+    <textarea class="field" id="importText" rows="5" placeholder='[{"name":"소고기 애호박 덮밥","kind":"meal","protein":"beef","ingredients":["다진 소고기 60g"],"steps":"1. ..."}]'></textarea>
+    <button class="done" id="importApply">붙여넣은 내용 가져오기</button>
   </div></div>
 </div>
 
@@ -1214,12 +1217,10 @@
   $("newRecipeBtn").addEventListener("click",()=>openRecipeEditor(null));
 
   // 가져오기 / 내보내기
-  $("importBtn").addEventListener("click",()=>{ $("importText").value=""; $("importOverlay").classList.add("show"); });
+  $("importBtn").addEventListener("click",()=>{ $("importText").value=""; $("importStatus").textContent=""; $("importFile").value=""; $("importOverlay").classList.add("show"); });
   $("importClose").addEventListener("click",()=>$("importOverlay").classList.remove("show"));
-  $("importApply").addEventListener("click",()=>{
-    let arr;
-    try{ arr=JSON.parse($("importText").value); if(!Array.isArray(arr)) arr=arr&&Array.isArray(arr.recipes)?arr.recipes:[arr]; }
-    catch(e){ toast("형식이 올바르지 않아요. JSON을 그대로 붙여넣어 주세요."); return; }
+  // 레시피 배열을 저장(이름이 같은 건 건너뜀). 결과 {added, skipped}
+  function importRecipes(arr){
     const existing=new Set(recipes().map(r=>r.name));
     const items=[]; let skipped=0;
     for(const raw of arr){
@@ -1227,15 +1228,162 @@
       if(!r.name || existing.has(r.name)){ skipped++; continue; }
       existing.add(r.name); items.push(r);
     }
-    if(!items.length){ toast("새로 추가할 레시피가 없어요. (건너뜀 "+skipped+"개)"); return; }
-    const keys=[...new Set(items.map(shardKey))];
-    mutateMany(keys, d=>{
-      const names=new Set(keys.flatMap(k=>d[k].recipes.map(r=>r.name)));
-      for(const r of items){ if(names.has(r.name)) continue; d[shardKey(r)].recipes.push(JSON.parse(JSON.stringify(r))); names.add(r.name); }
-    });
+    if(items.length){
+      const keys=[...new Set(items.map(shardKey))];
+      mutateMany(keys, d=>{
+        const names=new Set(keys.flatMap(k=>d[k].recipes.map(r=>r.name)));
+        for(const r of items){ if(names.has(r.name)) continue; d[shardKey(r)].recipes.push(JSON.parse(JSON.stringify(r))); names.add(r.name); }
+      });
+    }
+    return { added:items.length, skipped };
+  }
+  function toRecipeArray(v){ return Array.isArray(v) ? v : (v && Array.isArray(v.recipes) ? v.recipes : [v]); }
+  $("importApply").addEventListener("click",()=>{
+    let arr;
+    try{ arr=toRecipeArray(JSON.parse($("importText").value)); }
+    catch(e){ toast("형식이 올바르지 않아요. JSON을 그대로 붙여넣어 주세요."); return; }
+    const res=importRecipes(arr);
+    if(!res.added){ toast("새로 추가할 레시피가 없어요. (건너뜀 "+res.skipped+"개)"); return; }
     $("importOverlay").classList.remove("show");
-    toast(items.length+"개 가져왔어요."+(skipped?" (같은 이름 "+skipped+"개 건너뜀)":""));
+    toast(res.added+"개 가져왔어요."+(res.skipped?" (같은 이름 "+res.skipped+"개 건너뜀)":""));
   });
+  $("importFile").addEventListener("change", async (ev)=>{
+    const files=[...ev.target.files]; if(!files.length) return;
+    const st=$("importStatus"); st.textContent="읽는 중…";
+    const all=[]; const notes=[];
+    for(const f of files){
+      try{
+        if(/\.json$/i.test(f.name)){ const arr=toRecipeArray(JSON.parse(await f.text())); all.push(...arr); notes.push(f.name+": "+arr.length+"개"); }
+        else if(/\.xlsx$/i.test(f.name)){ const arr=parseCenterWorkbook(await readXlsx(await f.arrayBuffer()), f.name); all.push(...arr); notes.push(f.name+": "+arr.length+"개"+(arr.length?"":" (레시피 표를 못 찾았어요)")); }
+        else notes.push(f.name+": 지원하지 않는 형식 (.json·.xlsx만 가능, 한글 파일은 메뉴표라 레시피가 없어요)");
+      }catch(e){ console.error(e); notes.push(f.name+": 읽기 실패"); }
+    }
+    const res=importRecipes(all);
+    st.innerHTML=notes.map(esc).join("<br>")+"<br><b>새로 "+res.added+"개 추가"+(res.skipped?" · 같은 이름 "+res.skipped+"개 건너뜀":"")+"</b>";
+    if(res.added) toast(res.added+"개 가져왔어요.");
+    ev.target.value="";
+  });
+
+  // ── .xlsx 읽기 (외부 라이브러리 없이, 브라우저 안에서만 처리) ──
+  async function unzip(buf){
+    const dv=new DataView(buf), u8=new Uint8Array(buf);
+    let eocd=-1; for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){ if(dv.getUint32(i,true)===0x06054b50){ eocd=i; break; } }
+    if(eocd<0) throw new Error("zip 아님");
+    const n=dv.getUint16(eocd+10,true); let p=dv.getUint32(eocd+16,true);
+    const out={}; const dec=new TextDecoder();
+    for(let i=0;i<n;i++){
+      const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nlen=dv.getUint16(p+28,true), xlen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true), off=dv.getUint32(p+42,true);
+      const name=dec.decode(u8.subarray(p+46,p+46+nlen));
+      const lnl=dv.getUint16(off+26,true), lxl=dv.getUint16(off+28,true);
+      const data=u8.subarray(off+30+lnl+lxl, off+30+lnl+lxl+csize);
+      out[name]={method,data};
+      p+=46+nlen+xlen+clen;
+    }
+    return async (name)=>{
+      const e=out[name]; if(!e) return null;
+      if(e.method===0) return dec.decode(e.data);
+      const ds=new DecompressionStream("deflate-raw");
+      const txt=await new Response(new Blob([e.data]).stream().pipeThrough(ds)).arrayBuffer();
+      return dec.decode(txt);
+    };
+  }
+  async function readXlsx(buf){
+    const get=await unzip(buf); const P=new DOMParser();
+    const xml=async(n)=>{ const t=await get(n); return t?P.parseFromString(t,"application/xml"):null; };
+    const tagAll=(node,tag)=>[...node.getElementsByTagNameNS("*",tag)];
+    const ssDoc=await xml("xl/sharedStrings.xml");
+    const ss=ssDoc? tagAll(ssDoc,"si").map(si=>tagAll(si,"t").map(t=>t.textContent).join("")) : [];
+    const wb=await xml("xl/workbook.xml"), rels=await xml("xl/_rels/workbook.xml.rels");
+    const relMap={}; if(rels) tagAll(rels,"Relationship").forEach(r=>{ relMap[r.getAttribute("Id")]=r.getAttribute("Target"); });
+    const sheets=[];
+    for(const sh of tagAll(wb,"sheet")){
+      const rid=sh.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id")||sh.getAttribute("r:id");
+      let target=relMap[rid]||""; target=target.replace(/^\/?xl\//,""); if(target.startsWith("/")) target=target.slice(1);
+      const doc=await xml("xl/"+target); if(!doc) continue;
+      const rows=[];
+      for(const row of tagAll(doc,"row")){
+        const r=+row.getAttribute("r")-1; const arr=[];
+        for(const c of tagAll(row,"c")){
+          const ref=c.getAttribute("r")||""; const col=ref.replace(/\d+/g,"").split("").reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+          const t=c.getAttribute("t"); const v=tagAll(c,"v")[0];
+          let val=null;
+          if(t==="s") val=v?ss[+v.textContent]:null;
+          else if(t==="inlineStr") val=tagAll(c,"t").map(x=>x.textContent).join("");
+          else if(t==="str"||t==="e") val=v?v.textContent:null;
+          else if(t==="b") val=v?v.textContent==="1":null;
+          else val=v?Number(v.textContent):null;
+          if(col>=0) arr[col]=val;
+        }
+        rows[r]=arr;
+      }
+      sheets.push({ name:sh.getAttribute("name"), rows:Array.from(rows,x=>x||[]) });
+    }
+    return sheets;
+  }
+
+  // ── 센터 1~2세 레시피 엑셀 → 레시피 (분량은 원문 1~2세 1인분 그대로) ──
+  const CENTER_URL="https://www.eunpyeongcenter.co.kr/sub02/sub01.php";
+  function parseCenterWorkbook(sheets, fileName){
+    const RENAME={"다랑어":"참치","조리가공(기타)":null,"밀":null,"멥쌀":"쌀"};
+    const clean=(n)=>{ const parts=String(n).replace(/\n/g," ").split(",").map(x=>x.trim()).filter(Boolean); if(!parts.length) return String(n).trim(); const f=parts[0]; if(f in RENAME){ if(RENAME[f]===null && parts.length>1) return parts[1]; if(RENAME[f]) return RENAME[f]; } return f; };
+    const fmt=(g)=>{ g=Number(g); if(!isFinite(g)||g<=0) return ""; let t=g>=1?g.toFixed(1):g.toFixed(2); t=t.replace(/0+$/,"").replace(/\.$/,""); return t+"g"; };
+    const CIRC="①②③④⑤⑥⑦⑧⑨⑩⑪⑫";
+    const normSteps=(lines)=>{ const out=[]; for(let l of lines){ l=String(l).trim(); if(!l||l==="-") continue;
+      for(let seg of l.split(/(?:^|\n)\s*(?=[①-⑫])/)){ seg=seg.trim(); if(!seg) continue;
+        if(CIRC.includes(seg[0]) && !/^[①-⑫]\s*(에서|에|를|을|와|과|의|로|이|,)(?![가-힣])/.test(seg)) out.push((CIRC.indexOf(seg[0])+1)+". "+seg.slice(1).trim());
+        else if(out.length) out[out.length-1]+=" "+seg; else out.push(seg); } }
+      return out.map(x=>x.replace(/\s+/g," ")).join("\n"); };
+    const SKIP_DISH=/(김치|깍두기|^우유$|^두유$|보리차|^구이김$|^김$)/;
+    const RICE=/^(쌀|흑미|현미|기장|수수|차조|보리|찹쌀|잡곡|율무|귀리|조|콩|팥|녹미)?밥$/;
+    const DRINK=/(차$|주스$|^시리얼$|케이크|^플레인요구르트$|^치츠$|^치즈$|^토마토$|^키위$)/;
+    const FRUIT=/(귤|사과|배|바나나|딸기|키위|감|포도|샤인|요구르트|치즈|우유)/;
+    const MEAL_KW=/(덮밥|볶음밥|비빔밥|카레라이스|카레덮밥|카레$|카레볶음밥|짜장|주먹밥|김밥|리조또|죽$|국밥|오므라이스|유부초밥|필라프|국수|우동|스파게티|파스타|잔치|칼국수|떡국|만둣국|볶음면|누들|라이스|솥밥|영양밥|곤드레밥|무밥|콩나물밥|버섯밥|카오팟)/;
+    const SOUP_KW=/(육개장|전골|국$|탕$|찌개$|스프$|수프$|국\(|백탕|장국|젓국|맑은국)/;
+    const PROT=[["beef",["소고기","우육","쇠고기","한우"]],["pork",["돼지","돈육","베이컨","햄"]],["chicken",["닭","오리"]],
+      ["fish",["생선","대구","동태","명태","북어","황태","가자미","고등어","삼치","연어","참치","다랑어","새우","오징어","어묵","맛살","잔멸치","조기","갈치","임연수","굴","바지락","홍합","코다리","꽃게","게"]],
+      ["eggtofu",["두부","달걀","계란","메추리알","유부","순두부","콩"]]];
+    const proteinOf=(name,ings)=>{ let best=["none",0]; for(const [p,kws] of PROT){ let g=ings.filter(i=>kws.some(k=>i.raw.includes(k)) && !(i.raw.includes("대멸치")||i.raw.includes("다시마"))).reduce((a,i)=>a+i.g,0); if(kws.some(k=>name.includes(k))) g+=100; if(g>best[1]) best=[p,g]; } return best[1]>=4?best[0]:"none"; };
+    const m=String(fileName).match(/(\d{4})년\s*(\d+)월.*?(중식|저녁)/);
+    let label = m ? (m[1]+"년 "+m[2]+"월 1~2세 "+(m[3]==="중식"?"점심·간식":"저녁")) : String(fileName).replace(/\.xlsx$/i,"");
+    const center = /은평/.test(fileName) ? "은평구 " : "";
+    const out=[]; const seen=new Set();
+    for(const sh of sheets){
+      if(sh.name==="크기규격") continue;
+      let started=false, meal=null, cur=null, col={date:0,meal:1,dish:2,ing:3,g:4,step:7};
+      const flush=()=>{
+        if(!cur) return; let nm=cur.name.replace(/\s*\(0\.3%\)/g,"").trim();
+        if(nm.startsWith("(") && nm.endsWith(")") && (nm.match(/\(/g)||[]).length===1) nm=nm.slice(1,-1).trim();
+        if(DRINK.test(nm) || SKIP_DISH.test(nm) || RICE.test(nm.replace(/\s/g,""))) return;
+        const ings=cur.ings.filter(i=>i.name); if(!ings.length) return;
+        const mealname=cur.meal||"";
+        let kind = nm.endsWith("죽") ? "meal" : (mealname.includes("간식") ? "snack" : (MEAL_KW.test(nm) ? "meal" : (SOUP_KW.test(nm) ? "soup" : "side")));
+        if(mealname.includes("간식") && ings.length===1 && FRUIT.test(nm)) return;
+        const steps=normSteps(cur.steps);
+        if(ings.length===1 && !steps) return;
+        if(seen.has(nm)) return; seen.add(nm);
+        out.push({ name:nm, kind, protein:proteinOf(nm,ings), ingredients:ings.map(i=>({name:i.name, amount:fmt(i.g)})), steps,
+          source:"어린이급식관리지원센터", page:center+label, url:/은평/.test(fileName)?CENTER_URL:"", minutes:"",
+          prepAhead: kind==="soup" || /(조림|장조림|볶음$|멸치|진미|죽$)/.test(nm),
+          note:"1~2세 1인분 기준(센터 표준레시피 원문 분량, 쌀은 생쌀 무게). 개인 가정용으로만 사용." });
+      };
+      for(const raw of sh.rows){
+        const r=raw||[];
+        if(!started){ const hi=r.findIndex(v=>String(v||"").trim()==="음식명"); if(hi>=0){ started=true;
+            col.date=r.findIndex(v=>String(v||"").trim()==="날짜"); col.meal=r.findIndex(v=>String(v||"").trim()==="끼니"); col.dish=hi;
+            col.ing=r.findIndex(v=>String(v||"").trim()==="식재료명"); col.g=r.findIndex(v=>/1\s*-\s*2세/.test(String(v||""))); col.step=r.findIndex(v=>String(v||"").trim()==="조리방법"); }
+          continue; }
+        if(col.meal>=0 && r[col.meal]) meal=String(r[col.meal]).replace(/\n/g," ").trim();
+        const dish=r[col.dish], ing=r[col.ing], g=r[col.g], step=col.step>=0?r[col.step]:null;
+        if(dish!=null && String(dish).trim()){ flush(); cur={ name:String(dish).replace(/\n/g," ").replace(/\s+/g," ").trim(), meal, ings:[], steps:[] }; }
+        if(!cur) continue;
+        if(ing!=null && String(ing).trim()){ const gv=Number(g); cur.ings.push({ name:clean(ing), raw:String(ing), g:isFinite(gv)?gv:0 }); }
+        if(step!=null && String(step).trim()) cur.steps.push(step);
+      }
+      flush(); cur=null;
+    }
+    return out;
+  }
+  window.__parseCenter = async (buf, name) => parseCenterWorkbook(await readXlsx(buf), name); // 시험용
   $("exportBtn").addEventListener("click",async ()=>{
     const out=recipes().map(({id,ratings,...rest})=>rest);
     const text=JSON.stringify(out,null,1);
