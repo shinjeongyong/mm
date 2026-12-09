@@ -1090,7 +1090,7 @@
     box.innerHTML=arr.map(r=>{
       const warn = lastRating(r)==="no" ? '<span class="badge warn">최근 거부</span>' : '';
       const prep = r.prepAhead ? '<span class="badge prep">🧊</span>' : '';
-      const empty = (!r.ingredients.length && !r.steps) ? '<span class="badge warn">내용 없음</span>' : '';
+      const empty = (!r.ingredients.length && !r.steps && !r.url) ? '<span class="badge warn">내용 없음</span>' : (!r.steps && r.url ? '<span class="badge">🔗 링크형</span>' : '');
       return '<button type="button" class="ritem" data-rid="'+esc(r.id)+'"><span class="rn">'+esc(r.name)+'</span>'+empty+warn+prep+'<span class="badge">'+KIND[r.kind].split(" ")[0]+'</span><span class="badge">'+PROTEIN[r.protein].split(" ")[0]+'</span><span class="rs">'+ratingSummary(r)+'</span></button>';
     }).join("");
     box.querySelectorAll("[data-rid]").forEach(b=>b.addEventListener("click",()=>openRecipeView(b.getAttribute("data-rid"))));
@@ -1109,10 +1109,14 @@
     if(r.prepAhead) meta.push("🧊 미리 만들기");
     const rs=ratingSummary(r); if(rs) meta.push(rs.trim());
     let h='<div class="rmeta">'+meta.map(m=>'<span class="badge">'+esc(m)+'</span>').join("")+'</div>';
-    h+='<div class="rbox"><h3>재료</h3>'+(r.ingredients.length?'<ul>'+r.ingredients.map(i=>'<li>'+esc(i.name)+(i.amount?' <b>'+esc(i.amount)+'</b>':'')+'</li>').join("")+'</ul>':'<span class="hint">아직 없어요</span>')+'</div>';
-    h+='<div class="rbox"><h3>조리법</h3>'+(r.steps?'<div class="steps">'+esc(r.steps)+'</div>':'<span class="hint">아직 없어요. ✏️ 편집에서 채워주세요.</span>')+'</div>';
+    const noAmount = r.ingredients.length && r.ingredients.every(i=>!i.amount);
+    h+='<div class="rbox"><h3>재료'+(noAmount?' <span class="hint">(분량은 원문 참고)</span>':'')+'</h3>'+(r.ingredients.length?'<ul>'+r.ingredients.map(i=>'<li>'+esc(i.name)+(i.amount?' <b>'+esc(i.amount)+'</b>':'')+'</li>').join("")+'</ul>':'<span class="hint">아직 없어요</span>')+'</div>';
+    const stepsHtml = r.steps ? '<div class="steps">'+esc(r.steps)+'</div>'
+      : (r.url ? '<span class="hint">조리법은 원문에서 봐주세요. (작성자 저작권 때문에 링크로만 저장했어요)</span><div style="margin-top:10px"><a class="recipe" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">↗ 원문 레시피 열기</a></div>'
+      : '<span class="hint">아직 없어요. ✏️ 편집에서 채워주세요.</span>');
+    h+='<div class="rbox"><h3>조리법</h3>'+stepsHtml+'</div>';
     if(r.note) h+='<div class="rbox"><h3>메모</h3><div class="steps">'+esc(r.note)+'</div></div>';
-    if(r.url) h+='<a class="recipe" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">↗ 원본 레시피 열기</a>';
+    if(r.url && r.steps) h+='<a class="recipe" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">↗ 원본 레시피 열기</a>';
     $("rvBody").innerHTML=h;
     $("recipeOverlay").classList.add("show");
     keepAwake(true);
