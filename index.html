@@ -239,6 +239,59 @@
   .prep-item b{font-size:14px;}
   .prep-item .pd{font-size:12px;color:var(--sub);margin-top:2px;}
 
+  /* 사용법 투어 */
+  .help-btn{border:1px solid var(--kid-line);background:#fff;color:var(--kid);border-radius:12px;padding:0 14px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap;}
+  .help-btn:active{background:var(--kid-soft);}
+  .tour{position:fixed;inset:0;z-index:300;pointer-events:auto;}
+  .tour-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(20,30,40,.58);border:2px solid #fff;transition:all .32s ease;pointer-events:none;animation:tourPulse 1.6s ease-in-out infinite;}
+  .tour-hole.none{box-shadow:0 0 0 9999px rgba(20,30,40,.58);border:none;width:0!important;height:0!important;left:50%!important;top:40%!important;animation:none;}
+  @keyframes tourPulse{0%,100%{outline:0 solid rgba(255,255,255,.0);}50%{outline:6px solid rgba(255,255,255,.35);}}
+  .tour-card{position:fixed;left:12px;right:12px;max-width:420px;margin:0 auto;background:#fff;border-radius:18px;padding:16px 16px 14px;box-shadow:0 16px 40px rgba(0,0,0,.3);transition:top .32s ease;}
+  .tour-step{font-size:11.5px;font-weight:800;color:var(--kid);margin-bottom:4px;}
+  .tour-title{font-size:16.5px;font-weight:800;margin-bottom:6px;letter-spacing:-.01em;}
+  .tour-text{font-size:13.5px;line-height:1.6;color:#4A544D;}
+  .tour-btns{display:flex;gap:8px;margin-top:12px;align-items:center;}
+  .tour-btns .skip{margin-right:auto;border:none;background:none;color:var(--sub);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;padding:6px 2px;}
+  .tour-btns button.nav{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;font-size:13.5px;font-weight:800;cursor:pointer;font-family:inherit;color:var(--sub);}
+  .tour-btns button.nav.primary{background:var(--kid);border-color:var(--kid);color:#fff;}
+  .tour-dots{display:flex;gap:4px;justify-content:center;margin-top:10px;}
+  .tour-dots i{width:6px;height:6px;border-radius:50%;background:var(--line);}
+  .tour-dots i.on{background:var(--kid);width:16px;border-radius:3px;}
+  /* 말풍선 속 움직이는 그림 */
+  .stage{position:relative;height:96px;background:var(--bg);border-radius:12px;margin:10px 0 2px;overflow:hidden;font-size:13px;}
+  .stage *{position:absolute;}
+  .stage .lbl{font-size:11px;font-weight:700;color:var(--sub);}
+  .an-file{left:12px;top:30px;background:#fff;border:1px solid #BFD8C4;color:#2E7D46;border-radius:8px;padding:6px 8px;font-weight:800;font-size:12px;animation:fileFly 2.6s ease-in-out infinite;}
+  @keyframes fileFly{0%,15%{transform:translate(0,0) scale(1);opacity:1}60%{transform:translate(170px,4px) scale(.6);opacity:1}70%,100%{transform:translate(185px,4px) scale(.2);opacity:0}}
+  .an-box{right:14px;top:18px;width:96px;height:60px;background:#fff;border:2px solid var(--kid-line);border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--kid);position:absolute;}
+  .an-pop{right:8px;top:8px;background:var(--kid);color:#fff;border-radius:999px;padding:2px 7px;font-size:11px;font-weight:800;animation:pop 2.6s ease-in-out infinite;}
+  @keyframes pop{0%,62%{transform:scale(0)}72%{transform:scale(1.25)}80%,100%{transform:scale(1)}}
+  .an-cells{left:12px;right:12px;top:14px;height:68px;display:grid;grid-template-columns:repeat(7,1fr);gap:5px;position:absolute;}
+  .an-cells span{position:relative;background:#fff;border:1px solid var(--line);border-radius:7px;animation:fill 3.2s ease-in-out infinite;}
+  @keyframes fill{0%,10%{background:#fff}25%,85%{background:var(--kid-soft);border-color:var(--kid-line)}100%{background:#fff}}
+  .an-wand{left:4px;top:2px;font-size:20px;animation:wand 3.2s ease-in-out infinite;}
+  @keyframes wand{0%{transform:translateX(0)}60%{transform:translateX(250px)}100%{transform:translateX(250px);opacity:0}}
+  .an-cell{left:22px;top:18px;width:58px;height:58px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px;font-weight:800;}
+  .an-finger{left:48px;top:44px;font-size:22px;animation:tap 2.8s ease-in-out infinite;}
+  @keyframes tap{0%,20%{transform:translate(20px,20px) scale(1)}35%{transform:translate(0,0) scale(1)}42%{transform:scale(.8)}50%,100%{transform:scale(1)}}
+  .an-sheet{left:110px;right:12px;bottom:-80px;height:78px;background:#fff;border-radius:12px 12px 0 0;box-shadow:0 -4px 14px rgba(0,0,0,.12);padding:8px 10px;animation:sheetUp 2.8s ease-in-out infinite;line-height:1.55;font-size:12px;}
+  @keyframes sheetUp{0%,40%{bottom:-80px}55%,90%{bottom:0}100%{bottom:-80px}}
+  .an-card{left:50%;top:10px;transform:translateX(-50%);width:150px;height:76px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:11.5px;line-height:1.5;color:var(--sub);}
+  .an-sun{right:18px;top:12px;font-size:26px;animation:glow 1.8s ease-in-out infinite;}
+  @keyframes glow{0%,100%{transform:scale(1);filter:drop-shadow(0 0 0 #FFD54A)}50%{transform:scale(1.15);filter:drop-shadow(0 0 10px #FFD54A)}}
+  .an-rate{top:30px;font-size:26px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:4px 6px;animation:rateOn 3s ease-in-out infinite;}
+  .an-rate.r1{left:40px;animation-delay:0s}.an-rate.r2{left:100px;animation-delay:1s}.an-rate.r3{left:160px;animation-delay:2s}
+  @keyframes rateOn{0%,25%{border-color:var(--kid);background:var(--kid-soft);transform:scale(1.12)}33%,100%{border-color:var(--line);background:#fff;transform:scale(1)}}
+  .an-chip{top:-30px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;font-weight:700;animation:drop 2.7s ease-in infinite;}
+  .an-chip.c1{left:60px;animation-delay:0s}.an-chip.c2{left:120px;animation-delay:.6s}.an-chip.c3{left:180px;animation-delay:1.2s}
+  @keyframes drop{0%{top:-30px;opacity:1}55%{top:48px;opacity:1}70%,100%{top:58px;opacity:0}}
+  .an-cart{left:50%;bottom:4px;transform:translateX(-50%);font-size:32px;}
+  .an-box2{bottom:8px;width:62px;height:30px;background:#E6F2F5;border:1px solid #C6E0E7;border-radius:8px;font-size:11px;font-weight:800;color:#3A7387;display:flex;align-items:center;justify-content:center;animation:stack 3s ease-out infinite;opacity:0;}
+  .an-box2.b1{left:40px;animation-delay:0s}.an-box2.b2{left:112px;animation-delay:.7s}.an-box2.b3{left:184px;animation-delay:1.4s}
+  @keyframes stack{0%{transform:translateY(-60px);opacity:0}25%,85%{transform:translateY(0);opacity:1}100%{opacity:0}}
+  .an-q{left:50%;top:22px;transform:translateX(-50%);font-size:40px;animation:bounce 1.4s ease-in-out infinite;}
+  @keyframes bounce{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-10px)}}
+  @media (prefers-reduced-motion: reduce){ .stage *, .tour-hole{animation:none!important;} }
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2A2D28;color:#fff;font-size:13.5px;font-weight:600;border-radius:12px;padding:11px 16px;z-index:200;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.25);line-height:1.5;}
 </style>
 </head>
@@ -281,6 +334,7 @@
   <div id="kidsTools" class="kids-tools hidden">
     <button class="tool-btn" id="autoFillBtn">🪄 7일 자동 채우기</button>
     <button class="tool-btn ai" id="aiFillBtn">✨ AI로 짜기</button>
+    <button class="help-btn" id="helpBtn" title="사용법 다시 보기">❓ 사용법</button>
   </div>
 
   <div class="monthbar">
@@ -464,6 +518,7 @@
   </div></div>
 </div>
 
+<div id="tour" class="tour hidden"><div class="tour-hole" id="tourHole"></div><div class="tour-card" id="tourCard"></div></div>
 <div id="toast" class="toast hidden"></div>
 
 <script type="module">
@@ -1690,7 +1745,8 @@
   $("autoFillBtn").addEventListener("click",()=>openPlan("local"));
   $("aiFillBtn").addEventListener("click",()=>openPlan("ai"));
   // AI 설정(사이트 키)이 없으면 ✨ 버튼은 숨기고 🪄 하나만 보여줘요
-  if(!RECAPTCHA_SITE_KEY){ $("aiFillBtn").classList.add("hidden"); $("kidsTools").style.gridTemplateColumns="1fr"; }
+  $("kidsTools").style.gridTemplateColumns = RECAPTCHA_SITE_KEY ? "1fr 1fr auto" : "1fr auto";
+  if(!RECAPTCHA_SITE_KEY) $("aiFillBtn").classList.add("hidden");
   $("planRedo").addEventListener("click",()=>{ const k=fromIso($("planStart").value); if(k) planState.start=k; buildPlan(); });
   $("planStart").addEventListener("change",()=>{ const k=fromIso($("planStart").value); if(k){ planState.start=k; buildPlan(); } });
   $("planApply").addEventListener("click",applyPlan);
@@ -1755,6 +1811,81 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
     return { rows, memo };
   }
 
+  // ── 유아식 사용법 투어 (처음 한 번 자동 + ❓ 버튼) ──
+  const TOUR_KEY="mmKidsTourSeen.v1";
+  const TOUR=[
+    { sel:"#importBtn", title:"📥 레시피 넣기", text:"<b>가져오기 → 📂 파일 선택</b>에서 어린이급식관리지원센터 1~2세 레시피 엑셀을 고르면 레시피와 식판 세트가 한 번에 들어가요. 매달 15일쯤 새 자료를 받아 올리면 새 메뉴만 추가돼요.",
+      anim:'<span class="an-file">📄 12월.xlsx</span><span class="an-box">📖 레시피<span class="an-pop">+108</span></span>' },
+    { sel:"#autoFillBtn", title:"🪄 7일 자동 채우기", text:"내일부터 7일의 빈칸을 채워요. 아침은 한그릇, 저녁·주말 점심은 <b>밥·국·반찬2 식판</b>이에요. 위쪽 <b>끼니 구성</b>에서 바꿀 수 있고, 칸마다 다른 메뉴로 고를 수도 있어요. 국과 🧊 밑반찬은 이어먹기로 나와서 요리 횟수가 줄어요.",
+      anim:'<span class="an-wand">🪄</span><div class="an-cells">'+[0,1,2,3,4,5,6].map(i=>'<span style="animation-delay:'+(i*0.25)+'s"></span>').join("")+'</div>' },
+    { sel:"#grid .cell:has(.daynum.today)", alt:"#grid", title:"📅 날짜 누르기", text:"달력에서 날짜를 누르면 그날 끼니별 메뉴가 열려요. 여기서 메뉴를 추가·삭제하거나 다른 끼니로 옮길 수 있어요. 맨 위 <b>오늘</b> 칸을 눌러도 돼요.",
+      anim:'<span class="an-cell">12</span><span class="an-finger">👆</span><span class="an-sheet">🍚 쌀밥<br>🥣 북엇국<br>🍖 돈육마파두부 · 🥬 시금치무침</span>' },
+    { sel:"#recipesCard", title:"📖 레시피 보기", text:"메뉴 옆 <b>📖 레시피</b>를 누르면 재료(1~2세 1인분 g)와 조리법이 나와요. 레시피를 보는 동안에는 <b>화면이 꺼지지 않아요</b>. 요리하면서 보세요.",
+      anim:'<span class="an-card"><b style="color:#2A2D28">닭갈비덮밥</b><br>닭고기 28g · 양배추 4.9g<br>1. 쌀은 불린 후…</span><span class="an-sun">🔆</span>' },
+    { sel:"#todayDash", title:"😋🙂🙅 아기 반응 기록", text:"날짜를 열고 메뉴마다 <b>잘 먹음·보통·거부</b>를 눌러주세요. 거부한 메뉴는 자동 채우기에서 덜 나오고, 잘 먹은 메뉴는 더 자주 나와요.",
+      anim:'<span class="an-rate r1">😋</span><span class="an-rate r2">🙂</span><span class="an-rate r3">🙅</span>' },
+    { sel:"#shopFromPlanBtn", title:"🛒 장보기 담기", text:"앞으로 7일 식단의 재료 중 <b>현재 있는 식재료와 기본 양념을 뺀 것</b>만 골라줘요. 체크해서 구입할 식재료에 담고, 산 뒤에는 → 버튼으로 현재 있는 식재료로 옮기세요.",
+      anim:'<span class="an-chip c1">당근</span><span class="an-chip c2">두부</span><span class="an-chip c3">애호박</span><span class="an-cart">🛒</span>' },
+    { sel:"#prepCard", title:"🧊 금요일 미리 만들기", text:"앞으로 7일 식단에서 <b>미리 만들어 두기 좋은 메뉴</b>(국·조림·볶음)만 모아서, 언제 먹는지 날짜와 함께 보여줘요. 금요일 저녁에 한꺼번에 만들어 두세요.",
+      anim:'<span class="an-box2 b1">🧊 북엇국</span><span class="an-box2 b2">🧊 멸치</span><span class="an-box2 b3">🧊 장조림</span>' },
+    { sel:"#helpBtn", title:"❓ 언제든 다시 보기", text:"이 안내는 <b>❓ 사용법</b> 버튼으로 언제든 다시 볼 수 있어요. 이제 시작해 볼까요?",
+      anim:'<span class="an-q">❓</span>' }
+  ];
+  let tourIdx=0, tourOn=false;
+  const tourEl=(st)=>{ let el=null; try{ el=document.querySelector(st.sel); }catch(e){} return el || (st.alt?document.querySelector(st.alt):null); };
+  function tourSeen(){ try{ return localStorage.getItem(TOUR_KEY)==="1"; }catch(e){ return false; } }
+  function markTourSeen(){ try{ localStorage.setItem(TOUR_KEY,"1"); }catch(e){} }
+  function maybeAutoTour(){
+    if(tourOn || tourSeen()) return;
+    let tries=0;
+    const t=setInterval(()=>{
+      tries++;
+      if(currentPlan!=="kids" || tourOn){ clearInterval(t); return; }
+      if(kidsReady && !document.querySelector(".overlay.show")){ clearInterval(t); startTour(); }
+      if(tries>40) clearInterval(t);
+    },250);
+  }
+  function startTour(){
+    if(currentPlan!=="kids") switchPlan("kids");
+    tourIdx=0; tourOn=true; $("tour").classList.remove("hidden");
+    document.addEventListener("keydown",tourKey);
+    showTourStep();
+  }
+  function endTour(){
+    tourOn=false; markTourSeen(); $("tour").classList.add("hidden");
+    document.removeEventListener("keydown",tourKey);
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function tourKey(e){ if(e.key==="Escape") endTour(); else if(e.key==="ArrowRight") tourNext(1); else if(e.key==="ArrowLeft") tourNext(-1); }
+  function tourNext(d){ const n=tourIdx+d; if(n<0) return; if(n>=TOUR.length){ endTour(); return; } tourIdx=n; showTourStep(); }
+  function showTourStep(){
+    const st=TOUR[tourIdx], el=tourEl(st);
+    const visible = el && el.offsetParent!==null;
+    if(visible) el.scrollIntoView({block:"center",behavior:"smooth"});
+    const last=tourIdx===TOUR.length-1;
+    $("tourCard").innerHTML='<div class="tour-step">사용법 '+(tourIdx+1)+' / '+TOUR.length+'</div><div class="tour-title">'+st.title+'</div><div class="tour-text">'+st.text+'</div><div class="stage">'+st.anim+'</div>'
+      +'<div class="tour-btns"><button class="skip" data-t="skip">'+(last?"":"건너뛰기")+'</button>'+(tourIdx?'<button class="nav" data-t="prev">이전</button>':'')+'<button class="nav primary" data-t="next">'+(last?"시작하기":"다음")+'</button></div>'
+      +'<div class="tour-dots">'+TOUR.map((_,i)=>'<i class="'+(i===tourIdx?"on":"")+'"></i>').join("")+'</div>';
+    $("tourCard").querySelector('[data-t="next"]').addEventListener("click",()=>tourNext(1));
+    const pv=$("tourCard").querySelector('[data-t="prev"]'); if(pv) pv.addEventListener("click",()=>tourNext(-1));
+    $("tourCard").querySelector('[data-t="skip"]').addEventListener("click",endTour);
+    setTimeout(()=>placeTour(visible?el:null), visible?380:0);
+  }
+  function placeTour(el){
+    if(!tourOn) return;
+    const hole=$("tourHole"), card=$("tourCard"), vh=window.innerHeight;
+    if(!el){ hole.className="tour-hole none"; card.style.top=Math.max(12,(vh-card.offsetHeight)/2)+"px"; return; }
+    const r=el.getBoundingClientRect(), pad=6;
+    const top=Math.max(4,r.top-pad), h=Math.min(r.height+pad*2, vh-8);
+    hole.className="tour-hole";
+    Object.assign(hole.style,{ left:(r.left-pad)+"px", top:top+"px", width:(r.width+pad*2)+"px", height:h+"px" });
+    const ch=card.offsetHeight, below=top+h+10, above=top-ch-10;
+    card.style.top = (below+ch<=vh-8) ? below+"px" : (above>=8 ? above+"px" : Math.max(8,vh-ch-8)+"px");
+  }
+  window.addEventListener("resize",()=>{ if(tourOn) placeTour(tourEl(TOUR[tourIdx])); });
+  window.addEventListener("scroll",()=>{ if(tourOn){ const el=tourEl(TOUR[tourIdx]); placeTour(el&&el.offsetParent!==null?el:null); } },{passive:true});
+  $("helpBtn").addEventListener("click",startTour);
+
   // ── 탭 전환 & 공통 버튼 ──
   function switchPlan(plan){
     if(plan===currentPlan) return;
@@ -1764,7 +1895,7 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
     document.querySelectorAll(".plan-tab").forEach(t=>t.classList.toggle("active",t.getAttribute("data-plan")===plan));
     document.querySelectorAll(".kids-only").forEach(el=>el.classList.toggle("hidden", plan!=="kids"));
     $("kidsTools").classList.toggle("hidden", plan!=="kids");
-    if(plan==="kids") ensureKidsMonths();
+    if(plan==="kids"){ ensureKidsMonths(); maybeAutoTour(); }
     renderAll();
   }
   document.querySelectorAll(".plan-tab").forEach(t=>t.addEventListener("click",()=>switchPlan(t.getAttribute("data-plan"))));
@@ -1830,6 +1961,7 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
     await moveLegacyRecipes();
     await ensureKidsMonths();
     kidsReady=true; scheduleRender();
+    if(currentPlan==="kids") maybeAutoTour();
   }
 
   // ── 로그인 ──
