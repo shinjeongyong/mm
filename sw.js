@@ -2,7 +2,7 @@
 // - 내 페이지(html 등): 항상 네트워크 먼저, 안 되면 저장본 (새 버전이 바로 반영되게)
 // - 파이어베이스 라이브러리(gstatic): 저장본 먼저 (버전 고정 파일이라 안전)
 // - 데이터(Firestore 등)는 건드리지 않음 → 파이어베이스 자체 오프라인 저장이 처리
-const CACHE = "mm-v1";
+const CACHE = "mm-v2";
 const SHELL = ["./", "./index.html", "./preview.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {
