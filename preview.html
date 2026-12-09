@@ -225,6 +225,13 @@
   .prow .pm{flex:0 0 70px;font-size:12.5px;font-weight:700;color:var(--sub);}
   .prow select{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:13.5px;font-family:inherit;background:#fff;color:var(--ink);}
   .prow.filled{opacity:.55;}
+  .prow .pset{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;}
+  .prow .pline{display:flex;align-items:center;gap:6px;min-width:0;}
+  .prow .pl{flex:0 0 58px;font-size:12px;color:var(--sub);font-weight:700;}
+  .prow .ptags{display:flex;gap:4px;flex-wrap:wrap;}
+  .style-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;}
+  .style-grid label{display:flex;align-items:center;justify-content:space-between;gap:6px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:12.5px;font-weight:700;color:var(--sub);}
+  .style-grid select{border:none;background:transparent;font-family:inherit;font-size:12.5px;font-weight:700;color:var(--kid);}
   .ai-memo{background:var(--wish-soft);color:#5E3A78;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;margin-bottom:12px;}
 
   .prep-item{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-top:1px solid var(--line);cursor:pointer;}
@@ -420,6 +427,7 @@
       <input class="field" type="date" id="planStart" />
       <button class="addbtn ghost" id="planRedo">🔄 다시</button>
     </div>
+    <div id="planStyle"></div>
     <div id="planMemo"></div>
     <div id="planBody"></div>
     <p class="hint">비어 있는 칸만 채워요. 이미 등록한 메뉴는 그대로 둬요. 칸마다 다른 레시피로 바꾸거나 "비워두기"를 고를 수 있어요.</p>
@@ -589,6 +597,7 @@
     if(!p || typeof p!=="object") p={};
     for(const f of ["have","buy","wishlist","ingredientLibrary"]) if(!Array.isArray(p[f])) p[f]=[];
     fixItems(p.have); fixItems(p.buy);
+    if(!p.settings || typeof p.settings!=="object") p.settings={};
     p.wishlist.forEach((w,idx)=>{ if(!w.id) w.id="w-"+idx+"-"+w.name; });
     return p;
   }
@@ -624,6 +633,7 @@
     if(key==="mealplan") return normMealplan(o);
     if(key==="kidsPantry") return normPantry(o);
     if(key==="kidsRecipes" || key.startsWith("kidsRecipes-")) return normRecipes(o);
+    if(key==="kidsCenterSets"){ if(!o||typeof o!=="object") o={}; if(!Array.isArray(o.sets)) o.sets=[]; return o; }
     return normMonth(o);
   }
   function upsertDishIn(pl,name,url){
@@ -769,7 +779,7 @@
   function renderBanner(){
     const b=$("kidsBanner");
     if(currentPlan!=="kids"){ b.classList.add("hidden"); return; }
-    const err = ["kidsPantry","kidsRecipes",...SHARD_KEYS].map(k=>store[k]&&store[k].error).find(Boolean);
+    const err = ["kidsPantry","kidsRecipes","kidsCenterSets",...SHARD_KEYS].map(k=>store[k]&&store[k].error).find(Boolean);
     if(err){
       b.innerHTML="⚠️ 유아식 새 저장 공간에 접근 권한이 없어요. 파이어베이스 보안 규칙을 업데이트해 주세요. (성인 탭은 그대로 사용 가능)";
       b.classList.remove("hidden");
@@ -963,6 +973,9 @@
     return '<select class="meal-sel" data-mealsel="'+esc(d.id)+'" title="끼니 이동">'+list.map(m=>'<option value="'+m+'"'+(cur===m?" selected":"")+'>'+MEAL_SHORT[m]+'</option>').join("")+'</select>';
   }
   function dishRowHtml(d){
+    if(currentPlan==="kids" && d.role==="rice"){
+      return '<div class="dish"><span class="dish-name">🍚 '+esc(d.name)+'</span><span class="hint" style="margin-left:4px">식판 밥</span>'+mealSelect(d).replace('class="meal-sel"','class="meal-sel" style="margin-left:auto"')+'<button class="dish-del" data-del="'+esc(d.id)+'" aria-label="삭제">×</button></div>';
+    }
     if(currentPlan==="kids"){
       const r=recipeOf(d);
       const view = r ? '<button type="button" class="recipe memo" data-viewrec="'+esc(r.id)+'">📖 레시피</button>' : '<button type="button" class="mini" style="margin-left:0" data-mkrec="'+esc(d.id)+'">+ 레시피</button>';
@@ -1250,15 +1263,16 @@
   $("importFile").addEventListener("change", async (ev)=>{
     const files=[...ev.target.files]; if(!files.length) return;
     const st=$("importStatus"); st.textContent="읽는 중…";
-    const all=[]; const notes=[];
+    const all=[]; const notes=[]; const sets=[];
     for(const f of files){
       try{
         if(/\.json$/i.test(f.name)){ const arr=toRecipeArray(JSON.parse(await f.text())); all.push(...arr); notes.push(f.name+": "+arr.length+"개"); }
-        else if(/\.xlsx$/i.test(f.name)){ const arr=parseCenterWorkbook(await readXlsx(await f.arrayBuffer()), f.name); all.push(...arr); notes.push(f.name+": "+arr.length+"개"+(arr.length?"":" (레시피 표를 못 찾았어요)")); }
+        else if(/\.xlsx$/i.test(f.name)){ const arr=parseCenterWorkbook(await readXlsx(await f.arrayBuffer()), f.name); all.push(...arr); sets.push(...(arr.sets||[])); notes.push(f.name+": "+arr.length+"개"+(arr.sets&&arr.sets.length?" · 식단 세트 "+arr.sets.length+"개":"")+(arr.length?"":" (레시피 표를 못 찾았어요)")); }
         else notes.push(f.name+": 지원하지 않는 형식 (.json·.xlsx만 가능, 한글 파일은 메뉴표라 레시피가 없어요)");
       }catch(e){ console.error(e); notes.push(f.name+": 읽기 실패"); }
     }
     const res=importRecipes(all);
+    if(sets.length){ const list=JSON.parse(JSON.stringify(sets)); mutate("kidsCenterSets", d=>{ const ids=new Set(d.sets.map(x=>x.id)); for(const x of list){ if(!ids.has(x.id)){ d.sets.push(x); ids.add(x.id); } } }); }
     st.innerHTML=notes.map(esc).join("<br>")+"<br><b>새로 "+res.added+"개 추가"+(res.skipped?" · 같은 이름 "+res.skipped+"개 건너뜀":"")+"</b>";
     if(res.added) toast(res.added+"개 가져왔어요.");
     ev.target.value="";
@@ -1346,13 +1360,21 @@
     const m=String(fileName).match(/(\d{4})년\s*(\d+)월.*?(중식|저녁)/);
     let label = m ? (m[1]+"년 "+m[2]+"월 1~2세 "+(m[3]==="중식"?"점심·간식":"저녁")) : String(fileName).replace(/\.xlsx$/i,"");
     const center = /은평/.test(fileName) ? "은평구 " : "";
-    const out=[]; const seen=new Set();
+    const out=[]; const seen=new Set(); const setMap=new Map();
     for(const sh of sheets){
       if(sh.name==="크기규격") continue;
-      let started=false, meal=null, cur=null, col={date:0,meal:1,dish:2,ing:3,g:4,step:7};
+      let started=false, meal=null, cur=null, day=null, col={date:0,meal:1,dish:2,ing:3,g:4,step:7};
       const flush=()=>{
         if(!cur) return; let nm=cur.name.replace(/\s*\(0\.3%\)/g,"").trim();
         if(nm.startsWith("(") && nm.endsWith(")") && (nm.match(/\(/g)||[]).length===1) nm=nm.slice(1,-1).trim();
+        // 날짜별 점심·저녁 세트 구성 기록 (밥 이름 + 레시피 이름들)
+        if(m && cur.day && /(점심|저녁)/.test(cur.meal||"")){
+          const ml=(cur.meal||"").includes("점심")?"점심":"저녁";
+          const sid=m[1]+"-"+(+m[2])+"-"+cur.day+"|"+ml;
+          let set=setMap.get(sid); if(!set){ set={ id:sid, y:+m[1], m:+m[2], d:cur.day, meal:ml, rice:"", dishes:[] }; setMap.set(sid,set); }
+          if(RICE.test(nm.replace(/\s/g,""))) { if(!set.rice) set.rice=nm; }
+          else if(!DRINK.test(nm) && !SKIP_DISH.test(nm) && !set.dishes.includes(nm)) set.dishes.push(nm);
+        }
         if(DRINK.test(nm) || SKIP_DISH.test(nm) || RICE.test(nm.replace(/\s/g,""))) return;
         const ings=cur.ings.filter(i=>i.name); if(!ings.length) return;
         const mealname=cur.meal||"";
@@ -1372,18 +1394,20 @@
             col.date=r.findIndex(v=>String(v||"").trim()==="날짜"); col.meal=r.findIndex(v=>String(v||"").trim()==="끼니"); col.dish=hi;
             col.ing=r.findIndex(v=>String(v||"").trim()==="식재료명"); col.g=r.findIndex(v=>/1\s*-\s*2세/.test(String(v||""))); col.step=r.findIndex(v=>String(v||"").trim()==="조리방법"); }
           continue; }
+        if(col.date>=0 && r[col.date]!=null && String(r[col.date]).trim()){ const dn=parseInt(String(r[col.date]),10); if(dn>=1 && dn<=31) day=dn; }
         if(col.meal>=0 && r[col.meal]) meal=String(r[col.meal]).replace(/\n/g," ").trim();
         const dish=r[col.dish], ing=r[col.ing], g=r[col.g], step=col.step>=0?r[col.step]:null;
-        if(dish!=null && String(dish).trim()){ flush(); cur={ name:String(dish).replace(/\n/g," ").replace(/\s+/g," ").trim(), meal, ings:[], steps:[] }; }
+        if(dish!=null && String(dish).trim()){ flush(); cur={ name:String(dish).replace(/\n/g," ").replace(/\s+/g," ").trim(), meal, day, ings:[], steps:[] }; }
         if(!cur) continue;
         if(ing!=null && String(ing).trim()){ const gv=Number(g); cur.ings.push({ name:clean(ing), raw:String(ing), g:isFinite(gv)?gv:0 }); }
         if(step!=null && String(step).trim()) cur.steps.push(step);
       }
       flush(); cur=null;
     }
+    out.sets=[...setMap.values()].filter(x=>x.dishes.length>=2);
     return out;
   }
-  window.__parseCenter = async (buf, name) => parseCenterWorkbook(await readXlsx(buf), name); // 시험용
+  window.__parseCenter = async (buf, name) => { const a=parseCenterWorkbook(await readXlsx(buf), name); return {recipes:[...a], sets:a.sets}; }; // 시험용
   $("exportBtn").addEventListener("click",async ()=>{
     const out=recipes().map(({id,ratings,...rest})=>rest);
     const text=JSON.stringify(out,null,1);
@@ -1418,6 +1442,7 @@
     const isOwned=(n)=>owned.some(o=>o===n||o.includes(n)||n.includes(o));
     const map=new Map(); const noRecipe=new Set();
     for(const {k,d} of upcomingDishes(7)){
+      if(d.role==="rice") continue;
       const r=recipeOf(d); if(!r){ noRecipe.add(d.name); continue; }
       for(const ing of r.ingredients){
         const n=coreName(ing.name); if(!n) continue;
@@ -1448,13 +1473,33 @@
   });
 
   // ── 7일 자동 채우기 (AI 없이) ──
+  // 끼니 구성: one=한그릇, set=식판(밥·국·단백질 반찬·채소 반찬), snack=간식
   const slotKind = (meal) => (meal==="snack1"||meal==="snack2"||meal==="snack") ? "snack" : "meal";
-  let planState=null; // {mode, start, rows:[{k,meal,recipeId}], memo}
+  const STYLE_DEFAULT = { breakfast:"one", weekdayDinner:"set", weekendLunch:"set", weekendDinner:"set" };
+  const styleSettings = () => Object.assign({}, STYLE_DEFAULT, pantry().settings||{});
+  function slotStyle(k, meal){
+    if(slotKind(meal)==="snack") return "snack";
+    const st=styleSettings(), we=isWeekendKey(k);
+    if(meal==="breakfast") return st.breakfast;
+    if(meal==="lunch") return we ? st.weekendLunch : "one";
+    if(meal==="dinner") return we ? st.weekendDinner : st.weekdayDinner;
+    return "one";
+  }
+  const daysBetween = (a,b) => Math.round((parseKey(b)-parseKey(a))/86400000);
+  const centerSets = () => store.kidsCenterSets ? store.kidsCenterSets.data.sets : [];
+  function resolveSet(x){
+    const rs=x.dishes.map(n=>recipeByName(n)).filter(Boolean);
+    const sides=rs.filter(r=>r.kind==="side");
+    const main=sides.find(r=>r.protein!=="none")||null;
+    const veg=sides.find(r=>r.protein==="none")||null;
+    return { x, soup:rs.find(r=>r.kind==="soup")||null, main, veg, rice:x.rice||"밥", label:x.m+"/"+x.d+" "+x.meal };
+  }
+  let planState=null; // {mode, start, rows, memo}
   function targetSlots(start){
     const out=[];
     for(let i=0;i<7;i++){
       const k=addDays(start,i); const dishes=kidsDay(k).dishes||[];
-      for(const meal of baseSlots(k)){ out.push({k, meal, filled: dishes.some(d=>(d.meal||"dinner")===meal)}); }
+      for(const meal of baseSlots(k)) out.push({ k, meal, style:slotStyle(k,meal), filled:dishes.some(d=>(d.meal||"dinner")===meal) });
     }
     return out;
   }
@@ -1470,29 +1515,64 @@
     const slots=targetSlots(start);
     const haveNames=pantry().have.map(i=>coreName(i.name));
     const recent=recentUse(start);
-    const used=new Map(); let prevProtein=null, prevDay=null;
+    const used=new Map(); let prevProtein=null;
+    const inc=(r)=>{ if(r) used.set(r.id,(used.get(r.id)||0)+1); };
+    const score=(r,s)=>{
+      if(!r) return 0;
+      let sc=Math.random()*1.5;
+      const u=used.get(r.id)||0;
+      sc += u * (r.prepAhead ? 2.5 : 6) + (r.prepAhead && u>=3 ? 10 : 0);
+      const last=recent.get(r.name);
+      if(last){ const gap=dnum(s.k)-last; if(gap>=-7 && gap<=7) sc+=3; else sc+=1; }
+      if(lastRating(r)==="no") sc+=20; // 최근 거부한 메뉴는 다른 선택지가 바닥날 때만
+      if(lastRating(r)==="good") sc-=0.7;
+      const hits=r.ingredients.filter(i=>{ const n=coreName(i.name); return haveNames.some(h=>h&&(h===n||h.includes(n)||n.includes(h))); }).length;
+      sc -= Math.min(hits,3)*0.6;
+      return sc;
+    };
+    const pick=(pool,s,extra)=>{ let best=null,bs=Infinity; for(const r of pool){ const v=score(r,s)+(extra?extra(r):0); if(v<bs){ bs=v; best=r; } } return best; };
+    const sets=centerSets().filter(x=>x.rice).map(resolveSet).filter(z=>z.soup && (z.main||z.veg)); // 덮밥 날 같은 한그릇 세트는 제외
+    const usedSets=new Set();
+    const soupFresh=new Map();   // 끼니 → {k, soup, carried}
+    let prepQueue=[];            // 미리 만든 반찬 다시 쓰기 대기 {r, role, k}
     const rows=[];
     for(const s of slots){
-      if(s.filled){ rows.push({...s, recipeId:""}); continue; }
-      const kind=slotKind(s.meal);
-      const pool=recipes().filter(r=>r.kind===kind);
-      if(s.k!==prevDay){ prevDay=s.k; }
-      let best=null, bestScore=Infinity;
-      for(const r of pool){
-        let sc=Math.random()*1.5;
-        const u=used.get(r.id)||0;
-        sc += u * (r.prepAhead ? 2.5 : 6) + (r.prepAhead && u>=3 ? 10 : 0); // 미리 만든 메뉴는 7일에 3번까지만 편하게
-        const last=recent.get(r.name);
-        if(last){ const gap=dnum(s.k)-last; if(gap>=-7 && gap<=7) sc+=3; else sc+=1; }
-        if(lastRating(r)==="no") sc+=20; // 최근 거부한 메뉴는 다른 선택지가 바닥날 때만
-        if(lastRating(r)==="good") sc-=0.7;
-        if(kind==="meal" && prevProtein && r.protein!=="none" && r.protein===prevProtein) sc+=2.5;
-        const hits=r.ingredients.filter(i=>{ const n=coreName(i.name); return haveNames.some(h=>h&&(h===n||h.includes(n)||n.includes(h))); }).length;
-        sc -= Math.min(hits,3)*0.6;
-        if(sc<bestScore){ bestScore=sc; best=r; }
+      if(s.filled){ rows.push({...s}); continue; }
+      if(s.style!=="set"){
+        const kind=s.style==="snack"?"snack":"meal";
+        const best=pick(recipes().filter(r=>r.kind===kind), s, r=>(kind==="meal"&&prevProtein&&r.protein!=="none"&&r.protein===prevProtein)?2.5:0);
+        inc(best); if(kind==="meal"&&best) prevProtein=best.protein;
+        rows.push({...s, recipeId:best?best.id:""});
+        continue;
       }
-      if(best){ used.set(best.id,(used.get(best.id)||0)+1); if(kind==="meal") prevProtein=best.protein; }
-      rows.push({...s, recipeId: best?best.id:""});
+      const notes=[]; let rice="밥", soup=null, main=null, veg=null, label="";
+      // ① 국 이어먹기: 전날 같은 끼니에 새로 끓인 국이면 한 번 더
+      const ls=soupFresh.get(s.meal); let carried=false;
+      if(ls && !ls.carried && daysBetween(ls.k,s.k)===1){ soup=ls.soup; ls.carried=true; carried=true; notes.push("국 이어먹기"); }
+      // ② 센터 세트 우선
+      if(sets.length){
+        let best=null,bs=Infinity;
+        for(const z of sets){
+          if(usedSets.has(z.x.id)) continue;
+          let v=Math.random()*1.5 + score(z.main||z.veg,s)*0.6 + (carried?0:score(z.soup,s)*0.3);
+          if(z.main && prevProtein && z.main.protein===prevProtein) v+=2.5;
+          if(v<bs){ bs=v; best=z; }
+        }
+        if(best){ usedSets.add(best.x.id); rice=best.rice; if(!soup) soup=best.soup; main=best.main; veg=best.veg; label="센터 "+best.label+" 세트"; }
+      }
+      // ③ 빈 자리는 레시피 모음에서
+      if(!soup) soup=pick(recipes().filter(r=>r.kind==="soup"), s, r=>(main&&r.protein!=="none"&&r.protein===main.protein)?3:0);
+      if(!main) main=pick(recipes().filter(r=>r.kind==="side"&&r.protein!=="none"), s, r=>((prevProtein&&r.protein===prevProtein)?2.5:0)+((soup&&soup.protein===r.protein)?2:0));
+      if(!veg) veg=pick(recipes().filter(r=>r.kind==="side"&&r.protein==="none"), s);
+      // ④ 밑반찬 이어먹기: 1~3일 전에 만든 🧊 반찬을 한 번 더
+      const q=prepQueue.find(e=>{ const g=daysBetween(e.k,s.k); return g>=1 && g<=3; });
+      if(q){ if(q.role==="main") main=q.r; else veg=q.r; prepQueue=prepQueue.filter(e=>e!==q); notes.push("밑반찬 이어먹기"); }
+      prepQueue=prepQueue.filter(e=>daysBetween(e.k,s.k)<=3);
+      for(const [role,r] of [["main",main],["veg",veg]]) if(r && r.prepAhead && !(q && q.r===r)) prepQueue.push({r,role,k:s.k});
+      if(soup && !carried) soupFresh.set(s.meal,{ k:s.k, soup, carried:false });
+      if(!carried) inc(soup); if(!q || q.role!=="main") inc(main); if(!q || q.role!=="veg") inc(veg);
+      if(main) prevProtein=main.protein;
+      rows.push({...s, rice, soupId:soup?soup.id:"", mainId:main?main.id:"", vegId:veg?veg.id:"", label, notes});
     }
     return rows;
   }
@@ -1506,8 +1586,19 @@
     $("planOverlay").classList.add("show");
     buildPlan();
   }
+  function renderPlanStyle(){
+    const st=styleSettings();
+    const items=[["breakfast","아침"],["weekdayDinner","평일 저녁"],["weekendLunch","주말 점심"],["weekendDinner","주말 저녁"]];
+    $("planStyle").innerHTML='<div class="hint" style="margin-bottom:6px;font-weight:700">끼니 구성 (바꾸면 바로 다시 짜요)</div><div class="style-grid">'+items.map(([key,lab])=>'<label>'+lab+'<select data-st="'+key+'"><option value="one"'+(st[key]==="one"?" selected":"")+'>한그릇</option><option value="set"'+(st[key]==="set"?" selected":"")+'>식판</option></select></label>').join("")+'</div>';
+    $("planStyle").querySelectorAll("[data-st]").forEach(sel=>sel.addEventListener("change",()=>{
+      const key=sel.getAttribute("data-st"), v=sel.value;
+      mutate("kidsPantry", p=>{ p.settings=Object.assign({}, p.settings||{}, {[key]:v}); });
+      buildPlan();
+    }));
+  }
   async function buildPlan(){
     const start=planState.start;
+    renderPlanStyle();
     await Promise.all([watch(mKey(start)), watch(mKey(addDays(start,6))), watch(mKey(addDays(start,-14)))]);
     if(planState.mode==="ai"){
       $("planBody").innerHTML='<p class="hint">✨ AI가 레시피 모음 안에서 고르는 중이에요…</p>'; $("planMemo").innerHTML="";
@@ -1517,53 +1608,84 @@
         const msg = e && e.message==="NO_KEY" ? "AI 설정(App Check 사이트 키)이 아직 안 돼 있어요. 대신 🪄 자동 채우기로 만들었어요." : "AI 호출에 실패했어요. 대신 🪄 자동 채우기로 만들었어요.";
         planState.rows=localPlan(start); planState.memo=msg;
       }
-    } else { planState.rows=localPlan(start); planState.memo=""; }
+    } else {
+      planState.rows=localPlan(start);
+      const usesSet=planState.rows.some(r=>!r.filled && r.style==="set");
+      planState.memo = usesSet && !centerSets().length ? "센터 식단 세트가 아직 없어서 식판은 레시피 모음에서 조합했어요. 센터 엑셀을 📥 가져오기로 올리면 세트 우선으로 짜요." : "";
+    }
     renderPlan();
+  }
+  function optList(pool, sel){
+    return '<option value="">— 비워두기</option>'+pool.slice().sort((a,b)=>a.name.localeCompare(b.name,"ko")).map(x=>'<option value="'+esc(x.id)+'"'+(x.id===sel?" selected":"")+'>'+esc(x.name)+(lastRating(x)==="no"?" (최근 거부)":"")+'</option>').join("");
   }
   function renderPlan(){
     const openCount=planState.rows.filter(r=>!r.filled).length;
     const memo = openCount ? planState.memo : "이 7일은 모두 채워져 있어요. 시작일을 바꿔보세요.";
     $("planMemo").innerHTML = memo ? '<div class="ai-memo">'+esc(memo)+'</div>' : "";
     $("planApply").classList.toggle("hidden", !openCount);
+    const all=recipes();
+    const pools={ meal:all.filter(x=>x.kind==="meal"), snack:all.filter(x=>x.kind==="snack"), soup:all.filter(x=>x.kind==="soup"),
+      main:all.filter(x=>x.kind==="side"&&x.protein!=="none"), veg:all.filter(x=>x.kind==="side"&&x.protein==="none") };
     const byDay=new Map(); planState.rows.forEach((r,i)=>{ if(!byDay.has(r.k)) byDay.set(r.k,[]); byDay.get(r.k).push({...r,i}); });
     let h="";
     for(const [k,rows] of byDay){
       h+='<div class="pday"><div class="pday-h">'+mdLabel(k)+(isWeekendKey(k)?' · 주말':'')+'</div>';
       for(const r of rows){
         if(r.filled){ h+='<div class="prow filled"><span class="pm">'+MEAL_SHORT[r.meal]+'</span><span class="hint">이미 등록됨</span></div>'; continue; }
-        const pool=recipes().filter(x=>x.kind===slotKind(r.meal)).sort((a,b)=>a.name.localeCompare(b.name,"ko"));
-        const opts='<option value="">— 비워두기</option>'+pool.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===r.recipeId?" selected":"")+'>'+esc(x.name)+(lastRating(x)==="no"?" (최근 거부)":"")+'</option>').join("");
-        h+='<div class="prow"><span class="pm">'+MEAL_LABEL[r.meal]+'</span><select data-pi="'+r.i+'">'+opts+'</select></div>';
+        if(r.style==="set"){
+          const tags=[r.label?'<span class="badge">'+esc(r.label)+'</span>':'', ...(r.notes||[]).map(n=>'<span class="badge prep">'+esc(n)+'</span>')].join("");
+          h+='<div class="prow"><span class="pm">'+MEAL_LABEL[r.meal]+'</span><div class="pset">'
+            +(tags?'<div class="ptags">'+tags+'</div>':'')
+            +'<div class="pline"><span class="pl">🍚 밥</span><span style="font-size:13.5px">'+esc(r.rice||"밥")+'</span></div>'
+            +'<div class="pline"><span class="pl">🥣 국</span><select data-pi="'+r.i+'" data-part="soupId">'+optList(pools.soup,r.soupId)+'</select></div>'
+            +'<div class="pline"><span class="pl">🍖 반찬</span><select data-pi="'+r.i+'" data-part="mainId">'+optList(pools.main,r.mainId)+'</select></div>'
+            +'<div class="pline"><span class="pl">🥬 반찬</span><select data-pi="'+r.i+'" data-part="vegId">'+optList(pools.veg,r.vegId)+'</select></div>'
+            +'</div></div>';
+          continue;
+        }
+        const pool = r.style==="snack" ? pools.snack : pools.meal;
+        h+='<div class="prow"><span class="pm">'+MEAL_LABEL[r.meal]+'</span><select data-pi="'+r.i+'" data-part="recipeId">'+optList(pool,r.recipeId)+'</select></div>';
       }
       h+='</div>';
     }
-    const snackless = planState.rows.some(r=>!r.filled && slotKind(r.meal)==="snack") && !recipes().some(r=>r.kind==="snack");
+    const snackless = planState.rows.some(r=>!r.filled && r.style==="snack") && !pools.snack.length;
     if(snackless) h+='<p class="hint">간식 레시피가 없어서 주말 간식 칸이 비어 있어요. 레시피 종류를 "🍪 간식"으로 넣으면 채워져요.</p>';
     $("planBody").innerHTML=h;
-    $("planBody").querySelectorAll("[data-pi]").forEach(s=>s.addEventListener("change",()=>{ planState.rows[+s.getAttribute("data-pi")].recipeId=s.value; }));
+    $("planBody").querySelectorAll("[data-pi]").forEach(sel=>sel.addEventListener("change",()=>{ planState.rows[+sel.getAttribute("data-pi")][sel.getAttribute("data-part")]=sel.value; }));
   }
   function applyPlan(){
-    const rows=planState.rows.filter(r=>!r.filled && r.recipeId && recipeById(r.recipeId));
-    if(!rows.length){ $("planOverlay").classList.remove("show"); return; }
-    const byMonth=new Map();
-    for(const r of rows){
-      const rec=recipeById(r.recipeId);
-      const dish={ id:uid(), name:rec.name, url:rec.url||"", meal:r.meal, recipeId:rec.id };
+    const byMonth=new Map(); let slotsFilled=0;
+    const mkDish=(rec,meal,role)=>({ id:uid(), name:rec.name, url:rec.url||"", meal, recipeId:rec.id, role });
+    for(const r of planState.rows){
+      if(r.filled) continue;
+      let dishes=[];
+      if(r.style==="set"){
+        const parts=[["soup",r.soupId],["main",r.mainId],["veg",r.vegId]].map(([role,id])=>[role,recipeById(id)]).filter(([,x])=>x);
+        if(!parts.length) continue;
+        dishes.push({ id:uid(), name:r.rice||"밥", url:"", meal:r.meal, recipeId:"", role:"rice" });
+        parts.forEach(([role,rec])=>dishes.push(mkDish(rec,r.meal,role)));
+      } else {
+        const rec=recipeById(r.recipeId); if(!rec) continue;
+        dishes.push(mkDish(rec,r.meal,r.style==="snack"?"snack":"one"));
+      }
+      slotsFilled++;
       const mk=mKey(r.k); if(!byMonth.has(mk)) byMonth.set(mk,[]);
-      byMonth.get(mk).push({k:r.k, dish});
+      byMonth.get(mk).push({ k:r.k, meal:r.meal, dishes });
     }
+    if(!slotsFilled){ $("planOverlay").classList.remove("show"); return; }
     for(const [mk,list] of byMonth){
       mutate(mk, d=>{
-        for(const {k,dish} of list){
+        const occupied={}; // 적용 직전에 이미 차 있던 끼니(그사이 누가 채웠으면 건너뜀)
+        for(const {k} of list){ if(!occupied[k]){ const day=d.days[k]||{dishes:[]}; occupied[k]=new Set(day.dishes.map(x=>x.meal||"dinner")); } }
+        for(const {k,meal,dishes} of list){
+          if(occupied[k].has(meal)) continue;
           if(!d.days[k]) d.days[k]={dishes:[]};
-          const day=d.days[k];
-          if(day.dishes.some(x=>x.id===dish.id || (x.meal||"dinner")===dish.meal)) continue; // 그사이 누가 채웠으면 건너뜀
-          day.dishes.push({...dish});
+          for(const dish of dishes) if(!d.days[k].dishes.some(x=>x.id===dish.id)) d.days[k].dishes.push({...dish});
         }
       });
     }
     $("planOverlay").classList.remove("show");
-    toast(rows.length+"칸을 채웠어요.");
+    toast(slotsFilled+"칸을 채웠어요.");
   }
   $("autoFillBtn").addEventListener("click",()=>openPlan("local"));
   $("aiFillBtn").addEventListener("click",()=>openPlan("ai"));
@@ -1586,9 +1708,9 @@
   }
   async function aiPlan(start){
     const model=await getAiModel();
-    const slots=targetSlots(start);
-    const open=slots.filter(s=>!s.filled);
-    if(!open.length) return { rows:slots.map(s=>({...s,recipeId:""})), memo:"채울 빈칸이 없어요." };
+    const base=localPlan(start); // 식판 칸은 센터 세트 우선 규칙으로 채우고, AI는 한그릇·간식 칸만 골라요
+    const open=base.filter(s=>!s.filled && s.style!=="set");
+    if(!open.length) return { rows:base, memo:"AI가 고를 한그릇·간식 칸이 없어서 자동 채우기 결과를 보여드려요." };
     // 개인정보 없이: 레시피 요약, 냉장고 재료 이름, 최근 메뉴, 빈칸 목록만 보내요.
     const list=recipes().map(r=>({ id:r.id, name:r.name, kind:r.kind, protein:r.protein, prepAhead:r.prepAhead, ingredients:r.ingredients.map(i=>coreName(i.name)).slice(0,8), lastRating:lastRating(r)||"none" }));
     const recent=[]; for(let i=-14;i<0;i++){ const k=addDays(start,i); const names=(kidsDay(k).dishes||[]).map(d=>d.name); if(names.length) recent.push({date:isoOf(k), menus:names}); }
@@ -1624,8 +1746,8 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
       if(r.kind!==slotKind(p.meal)) continue;
       pick.set(k+"|"+p.meal, r.id);
     }
-    const rows=slots.map(s=>({...s, recipeId: s.filled ? "" : (pick.get(s.k+"|"+s.meal)||"")}));
-    const missing=rows.filter(r=>!r.filled&&!r.recipeId).length;
+    const rows=base.map(s=>(s.filled||s.style==="set") ? s : ({...s, recipeId: pick.get(s.k+"|"+s.meal)||""}));
+    const missing=rows.filter(r=>!r.filled&&r.style!=="set"&&!r.recipeId).length;
     let memo=String(json.memo||"").slice(0,300);
     if(missing) memo+=(memo?" ":"")+"(AI가 비워둔 칸 "+missing+"개는 직접 고르거나 비워둘 수 있어요.)";
     return { rows, memo };
@@ -1702,7 +1824,7 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
     if(!store.kidsPantry.exists){
       try{ await migrateKids(); }catch(e){ console.error("유아식 이전 실패:",e); store.kidsPantry.error=e; renderBanner(); return; }
     }
-    await Promise.all([watch("kidsRecipes"), ...SHARD_KEYS.map(k=>watch(k))]);
+    await Promise.all([watch("kidsRecipes"), watch("kidsCenterSets"), ...SHARD_KEYS.map(k=>watch(k))]);
     await moveLegacyRecipes();
     await ensureKidsMonths();
     kidsReady=true; scheduleRender();
