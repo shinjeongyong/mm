@@ -620,7 +620,7 @@
   function norm(key, o){
     if(key==="mealplan") return normMealplan(o);
     if(key==="kidsPantry") return normPantry(o);
-    if(key==="kidsRecipes") return normRecipes(o);
+    if(key==="kidsRecipes" || key.startsWith("kidsRecipes-")) return normRecipes(o);
     return normMonth(o);
   }
   function upsertDishIn(pl,name,url){
@@ -663,32 +663,38 @@
   }
   function anyPending(){ return Object.values(store).some(s=>s.pending>0); }
   // fn은 같은 입력에 같은 결과를 내야 해요(아이디·난수는 밖에서 미리 만들기). 화면에 먼저 반영하고, 서버의 최신본에 다시 적용해 저장해요.
-  async function mutate(key, fn){
-    if(!store[key]) watch(key);
-    const st=store[key];
-    try{ fn(st.data); }catch(e){ console.error(e); }
-    st.pending++; setSave("pending"); scheduleRender();
+  // 여러 문서를 한 번에(한 트랜잭션으로) 고칠 때 사용. fn은 {문서키: 데이터} 를 받아요.
+  async function mutateMany(keys, fn){
+    keys=[...new Set(keys)];
+    keys.forEach(k=>{ if(!store[k]) watch(k); });
+    const sts=keys.map(k=>store[k]);
+    const local={}; keys.forEach((k,i)=>{ local[k]=sts[i].data; });
+    try{ fn(local); }catch(e){ console.error(e); }
+    sts.forEach(st=>st.pending++); setSave("pending"); scheduleRender();
     let ok=true;
     try{
       await runTransaction(db, async (tx)=>{
-        const ref=doc(db,"shared",key);
-        const s=await tx.get(ref);
-        let o={}; if(s.exists() && s.data().data){ o=JSON.parse(s.data().data); }
-        o=norm(key,o); fn(o);
-        tx.set(ref, { data:JSON.stringify(o), updatedAt:Date.now(), updatedBy:(currentUser&&currentUser.email)||"" });
+        const refs=keys.map(k=>doc(db,"shared",k));
+        const snaps=[]; for(const r of refs) snaps.push(await tx.get(r));
+        const objs={};
+        keys.forEach((k,i)=>{ const sn=snaps[i]; let o={}; if(sn.exists() && sn.data().data){ o=JSON.parse(sn.data().data); } objs[k]=norm(k,o); });
+        fn(objs);
+        const meta={ updatedAt:Date.now(), updatedBy:(currentUser&&currentUser.email)||"" };
+        keys.forEach((k,i)=>tx.set(refs[i], { data:JSON.stringify(objs[k]), ...meta }));
       });
     }catch(e){
-      ok=false; console.error("저장 실패:", key, e);
-      if(!st.queued) st.queued={ raw:st.serverStr, exists:st.exists };
+      ok=false; console.error("저장 실패:", keys.join(","), e);
+      sts.forEach(st=>{ if(!st.queued) st.queued={ raw:st.serverStr, exists:st.exists }; });
       toast(navigator.onLine===false ? "오프라인이라 저장하지 못했어요. 연결 후 다시 해주세요." : "저장에 실패했어요. 잠시 후 다시 해주세요.");
     }finally{
-      st.pending--;
-      if(st.pending===0 && st.queued){ const q=st.queued; st.queued=null; applySnap(key,q.raw,q.exists); }
+      keys.forEach((k,i)=>{ const st=sts[i]; st.pending--; if(st.pending===0 && st.queued){ const q=st.queued; st.queued=null; applySnap(k,q.raw,q.exists); } });
       lastFail=!ok;
       if(!anyPending()) setSave(lastFail?"fail":"saved");
     }
     return ok;
   }
+  // fn은 같은 입력에 같은 결과를 내야 해요(아이디·난수는 밖에서 미리 만들기). 화면에 먼저 반영하고, 서버의 최신본에 다시 적용해 저장해요.
+  function mutate(key, fn){ return mutateMany([key], d=>fn(d[key])); }
   function setSave(s){
     const el=$("saveStatus"); if(!el) return;
     if(s==="pending"){ el.textContent="저장 중…"; el.className="pending"; }
@@ -706,7 +712,13 @@
   const MP = () => store.mealplan.data;
   const adultPlan = () => MP().plans.adult;
   const pantry = () => store.kidsPantry ? store.kidsPantry.data : normPantry({});
-  const recipes = () => store.kidsRecipes ? store.kidsRecipes.data.recipes : [];
+  // 레시피는 종류별·2조각으로 나눠 저장해요(문서 1개당 1MB 한도 대비). kidsRecipes-meal-0 … kidsRecipes-snack-1
+  const RKINDS=["meal","soup","side","snack"], RSHARDS=2;
+  const SHARD_KEYS = RKINDS.flatMap(k=>Array.from({length:RSHARDS},(_,n)=>"kidsRecipes-"+k+"-"+n));
+  const hashStr = (t) => { let h=0; for(const c of String(t)) h=(h*31+c.codePointAt(0))>>>0; return h; };
+  const shardKey = (r) => "kidsRecipes-"+(RKINDS.includes(r.kind)?r.kind:"meal")+"-"+(hashStr(r.id)%RSHARDS);
+  const recipes = () => SHARD_KEYS.flatMap(k=>store[k]?store[k].data.recipes:[]);
+  const locateRecipe = (id) => SHARD_KEYS.find(k=>store[k] && store[k].data.recipes.some(r=>r.id===id));
   const recipeById = (id) => recipes().find(r=>r.id===id);
   const recipeByName = (n) => recipes().find(r=>r.name===String(n||"").trim());
   const recipeOf = (d) => (d.recipeId && recipeById(d.recipeId)) || recipeByName(d.name);
@@ -754,7 +766,7 @@
   function renderBanner(){
     const b=$("kidsBanner");
     if(currentPlan!=="kids"){ b.classList.add("hidden"); return; }
-    const err = ["kidsPantry","kidsRecipes"].map(k=>store[k]&&store[k].error).find(Boolean);
+    const err = ["kidsPantry","kidsRecipes",...SHARD_KEYS].map(k=>store[k]&&store[k].error).find(Boolean);
     if(err){
       b.innerHTML="⚠️ 유아식 새 저장 공간에 접근 권한이 없어요. 파이어베이스 보안 규칙을 업데이트해 주세요. (성인 탭은 그대로 사용 가능)";
       b.classList.remove("hidden");
@@ -1011,8 +1023,8 @@
     const rec = recipeOf(d);
     mutateDay(k, e=>{ const x=e.dishes.find(y=>y.id===dishId); if(x){ x.rating=next; if(rec && !x.recipeId) x.recipeId=rec.id; } }, "kids");
     if(rec){
-      const rid=rec.id;
-      mutate("kidsRecipes", data=>{
+      const rid=rec.id, rkey=locateRecipe(rid);
+      if(rkey) mutate(rkey, data=>{
         const rr=data.recipes.find(y=>y.id===rid); if(!rr) return;
         rr.ratings=(rr.ratings||[]).filter(y=>y.d!==dishId);
         if(next) rr.ratings.push({d:dishId, r:next, t:k});
@@ -1171,10 +1183,18 @@
       url:normUrl($("reUrl").value), prepAhead:$("rePrep").checked, note:$("reNote").value.trim() };
     const id=editRecipeId || ("r"+uid());
     const isNew=!editRecipeId;
-    mutate("kidsRecipes", data=>{
-      const ex=data.recipes.find(r=>r.id===id);
-      if(ex) Object.assign(ex, fields);
-      else if(!data.recipes.some(r=>r.name===name)) data.recipes.push(normRecipe({...fields, id, ratings:[]}));
+    const oldKey = editRecipeId ? locateRecipe(id) : null;
+    const newKey = shardKey({ id, kind:editKind });
+    mutateMany(oldKey ? [oldKey,newKey] : [newKey], d=>{
+      const ex = oldKey ? d[oldKey].recipes.find(r=>r.id===id) : null;
+      if(ex && oldKey===newKey){ Object.assign(ex, fields); return; }
+      if(ex){ // 종류가 바뀌면 다른 조각으로 옮겨요
+        const moved=normRecipe({ ...JSON.parse(JSON.stringify(ex)), ...fields });
+        d[oldKey].recipes=d[oldKey].recipes.filter(r=>r.id!==id);
+        if(!d[newKey].recipes.some(r=>r.id===id)) d[newKey].recipes.push(moved);
+        return;
+      }
+      if(!d[newKey].recipes.some(r=>r.id===id || r.name===name)) d[newKey].recipes.push(normRecipe({...fields, id, ratings:[]}));
     });
     closeRecipeEditor();
     toast(isNew?"레시피를 저장했어요.":"레시피를 고쳤어요.");
@@ -1183,7 +1203,8 @@
     if(!editRecipeId) return;
     if(!delArmed){ delArmed=true; $("reDelete").textContent="한 번 더 누르면 삭제"; return; }
     const id=editRecipeId;
-    mutate("kidsRecipes", data=>{ data.recipes=data.recipes.filter(r=>r.id!==id); });
+    const key=locateRecipe(id);
+    if(key) mutate(key, data=>{ data.recipes=data.recipes.filter(r=>r.id!==id); });
     closeRecipeEditor(); toast("레시피를 지웠어요. (달력의 메뉴 이름은 그대로 남아요)");
   }
   $("reSave").addEventListener("click",saveRecipe);
@@ -1207,7 +1228,11 @@
       existing.add(r.name); items.push(r);
     }
     if(!items.length){ toast("새로 추가할 레시피가 없어요. (건너뜀 "+skipped+"개)"); return; }
-    mutate("kidsRecipes", data=>{ const names=new Set(data.recipes.map(r=>r.name)); items.forEach(r=>{ if(!names.has(r.name)){ data.recipes.push(JSON.parse(JSON.stringify(r))); names.add(r.name); } }); });
+    const keys=[...new Set(items.map(shardKey))];
+    mutateMany(keys, d=>{
+      const names=new Set(keys.flatMap(k=>d[k].recipes.map(r=>r.name)));
+      for(const r of items){ if(names.has(r.name)) continue; d[shardKey(r)].recipes.push(JSON.parse(JSON.stringify(r))); names.add(r.name); }
+    });
     $("importOverlay").classList.remove("show");
     toast(items.length+"개 가져왔어요."+(skipped?" (같은 이름 "+skipped+"개 건너뜀)":""));
   });
@@ -1311,7 +1336,7 @@
         sc += u * (r.prepAhead ? 2.5 : 6) + (r.prepAhead && u>=3 ? 10 : 0); // 미리 만든 메뉴는 7일에 3번까지만 편하게
         const last=recent.get(r.name);
         if(last){ const gap=dnum(s.k)-last; if(gap>=-7 && gap<=7) sc+=3; else sc+=1; }
-        if(lastRating(r)==="no") sc+=8;
+        if(lastRating(r)==="no") sc+=20; // 최근 거부한 메뉴는 다른 선택지가 바닥날 때만
         if(lastRating(r)==="good") sc-=0.7;
         if(kind==="meal" && prevProtein && r.protein!=="none" && r.protein===prevProtein) sc+=2.5;
         const hits=r.ingredients.filter(i=>{ const n=coreName(i.name); return haveNames.some(h=>h&&(h===n||h.includes(n)||n.includes(h))); }).length;
@@ -1507,8 +1532,20 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
       const s=await tx.get(pref);
       if(s.exists()) return; // 다른 기기가 먼저 이전함
       tx.set(pref,{ data:JSON.stringify(pantryData), ...meta() });
-      tx.set(doc(db,"shared","kidsRecipes"),{ data:JSON.stringify({recipes:recs}), ...meta() });
+      const byShard={}; for(const r of recs){ const k=shardKey(r); (byShard[k]=byShard[k]||[]).push(r); }
+      for(const [k,list] of Object.entries(byShard)) tx.set(doc(db,"shared",k),{ data:JSON.stringify({recipes:list}), ...meta() });
       for(const [mk,m] of Object.entries(months)) tx.set(doc(db,"shared",mk),{ data:JSON.stringify(m), ...meta() });
+    });
+  }
+  // 예전 미리보기에서 kidsRecipes 한 문서에 저장한 레시피를 조각 문서로 1회 옮겨요(동시에 두 기기가 해도 중복 없음)
+  async function moveLegacyRecipes(){
+    const leg=store.kidsRecipes;
+    if(!leg || leg.error || !leg.data.recipes.length) return;
+    const t=Date.now();
+    await mutateMany(["kidsRecipes",...SHARD_KEYS], d=>{
+      const list=d.kidsRecipes.recipes; if(!list.length) return;
+      for(const r of list){ const k=shardKey(r); if(!d[k].recipes.some(x=>x.id===r.id)) d[k].recipes.push(JSON.parse(JSON.stringify(r))); }
+      d.kidsRecipes.recipes=[]; d.kidsRecipes.movedAt=t;
     });
   }
   async function loadKids(){
@@ -1517,7 +1554,8 @@ ${JSON.stringify(open.map(s=>({date:isoOf(s.k), dow:WEEKDAYS[parseKey(s.k).getDa
     if(!store.kidsPantry.exists){
       try{ await migrateKids(); }catch(e){ console.error("유아식 이전 실패:",e); store.kidsPantry.error=e; renderBanner(); return; }
     }
-    await watch("kidsRecipes");
+    await Promise.all([watch("kidsRecipes"), ...SHARD_KEYS.map(k=>watch(k))]);
+    await moveLegacyRecipes();
     await ensureKidsMonths();
     kidsReady=true; scheduleRender();
   }
