@@ -1689,6 +1689,8 @@
   }
   $("autoFillBtn").addEventListener("click",()=>openPlan("local"));
   $("aiFillBtn").addEventListener("click",()=>openPlan("ai"));
+  // AI 설정(사이트 키)이 없으면 ✨ 버튼은 숨기고 🪄 하나만 보여줘요
+  if(!RECAPTCHA_SITE_KEY){ $("aiFillBtn").classList.add("hidden"); $("kidsTools").style.gridTemplateColumns="1fr"; }
   $("planRedo").addEventListener("click",()=>{ const k=fromIso($("planStart").value); if(k) planState.start=k; buildPlan(); });
   $("planStart").addEventListener("change",()=>{ const k=fromIso($("planStart").value); if(k){ planState.start=k; buildPlan(); } });
   $("planApply").addEventListener("click",applyPlan);
